@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>视频转音频工具</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+        
+        .container {
+            background: white;
+            border-radius: 20px;
+            padding: 40px;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.1);
+            max-width: 500px;
+            width: 100%;
+            text-align: center;
+        }
+        
+        .upload-area {
+            border: 3px dashed #ddd;
+            border-radius: 15px;
+            padding: 40px 20px;
+            margin: 20px 0;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            position: relative;
+        }
+        
+        .upload-area:hover {
+            border-color: #667eea;
+            background: #f8f9ff;
+        }
+        
+        .upload-area.disabled {
+            cursor: not-allowed;
+            opacity: 0.6;
+            background: #f5f5f5;
+        }
+        
+        .upload-area.dragover {
+            border-color: #667eea;
+            background: #f0f8ff;
+        }
+        
+        .file-input {
+            display: none;
+        }
+        
+        .upload-icon {
+            font-size: 48px;
+            color: #ddd;
+            margin-bottom: 20px;
+        }
+        
+        .upload-text {
+            color: #666;
+            margin-bottom: 10px;
+            font-size: 18px;
+            font-weight: 500;
+        }
+        
+        .file-info {
+            margin: 20px 0;
+            padding: 15px;
+            background: #f8f9ff;
+            border-radius: 10px;
+            border-left: 4px solid #667eea;
+            text-align: left;
+        }
+        
+        .progress-bar {
+            width: 100%;
+            height: 12px;
+            background: #eee;
+            border-radius: 6px;
+            margin: 15px 0;
+            overflow: hidden;
+        }
+        
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #667eea, #764ba2);
+            width: 0%;
+            transition: width 0.3s ease;
+        }
+        
+        .btn {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            padding: 15px 30px;
+            border-radius: 25px;
+            cursor: pointer;
+            font-size: 16px;
+            margin: 10px;
+            transition: transform 0.2s ease;
+            min-width: 120px;
+        }
+        
+        .btn:hover:not(:disabled) {
+            transform: translateY(-2px);
+        }
+        
+        .btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+        }
+        
+        .message {
+            padding: 15px;
+            border-radius: 10px;
+            margin: 15px 0;
+        }
+        
+        .success {
+            background: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+        
+        .error {
+            background: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+        
+        .info {
+            background: #d1ecf1;
+            color: #0c5460;
+            border: 1px solid #bee5eb;
+        }
+        
+        .status {
+            margin: 15px 0;
+            font-weight: 500;
+            color: #333;
+        }
+        
+        .hidden {
+            display: none !important;
+        }
+        
+        @media (max-width: 600px) {
+            .container {
+                padding: 20px;
+                margin: 10px;
+            }
+            
+            .upload-area {
+                padding: 30px 15px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🎵 视频转音频工具</h1>
+        
+        <div class="upload-area" id="uploadArea">
+            <div class="upload-icon">📁</div>
+            <div class="upload-text">点击选择视频文件或拖拽到此处</div>
+            <div style="color: #999; font-size: 14px;">支持 MP4, AVI, MOV, WMV 等格式，最大500MB</div>
+            <input type="file" id="fileInput" class="file-input" accept="video/*">
+        </div>
+        
+        <div id="fileInfo" class="file-info hidden">
+            <div id="fileName"></div>
+            <div id="fileSize"></div>
+            <div class="progress-bar">
+                <div class="progress-fill" id="progressFill"></div>
+            </div>
+            <div id="progressText" style="text-align: center; margin-top: 10px;">0%</div>
+        </div>
+        
+        <div id="status" class="status"></div>
+        <div id="message"></div>
+        
+        <button id="downloadBtn" class="btn hidden">下载音频</button>
+        <button id="resetBtn" class="btn hidden" style="background: linear-gradient(135deg, #6c757d 0%, #5a6268 100%);">重新选择</button>
+    </div>
+
+    <script>
+        let currentFile = null;
+        let isProcessing = false;
+        let progressInterval = null;
+        
+        // DOM 元素
+        const uploadArea = document.getElementById('uploadArea');
+        const fileInput = document.getElementById('fileInput');
+        const fileInfo = document.getElementById('fileInfo');
+        const fileName = document.getElementById('fileName');
+        const fileSize = document.getElementById('fileSize');
+        const progressFill = document.getElementById('progressFill');
+        const progressText = document.getElementById('progressText');
+        const status = document.getElementById('status');
+        const message = document.getElementById('message');
+        const downloadBtn = document.getElementById('downloadBtn');
+        const resetBtn = document.getElementById('resetBtn');
+        
+        // 初始化事件监听器
+        function initEventListeners() {
+            // 上传区域点击
+            uploadArea.addEventListener('click', function(e) {
+                if (!isProcessing) {
+                    fileInput.click();
+                }
+            });
+            
+            // 文件选择
+            fileInput.addEventListener('change', function(e) {
+                const file = e.target.files[0];
+                if (file) {
+                    handleFileSelect(file);
+                }
+            });
+            
+            // 拖拽事件
+            uploadArea.addEventListener('dragover', function(e) {
+                e.preventDefault();
+                if (!isProcessing) {
+                    uploadArea.classList.add('dragover');
+                }
+            });
+            
+            uploadArea.addEventListener('dragleave', function(e) {
+                e.preventDefault();
+                uploadArea.classList.remove('dragover');
+            });
+            
+            uploadArea.addEventListener('drop', function(e) {
+                e.preventDefault();
+                uploadArea.classList.remove('dragover');
+                
+                if (!isProcessing) {
+                    const files = e.dataTransfer.files;
+                    if (files.length > 0) {
+                        handleFileSelect(files[0]);
+                    }
+                }
+            });
+            
+            // 重置按钮
+            resetBtn.addEventListener('click', function() {
+                resetInterface();
+            });
+        }
+        
+        // 处理文件选择
+        function handleFileSelect(file) {
+            console.log('选择文件:', file.name, file.type, file.size);
+            
+            // 验证文件类型
+            const allowedTypes = ['video/mp4', 'video/avi', 'video/mov', 'video/wmv', 'video/flv', 'video/webm', 'video/mkv', 'video/m4v', 'video/3gp', 'video/quicktime'];
+            const allowedExts = ['mp4', 'avi', 'mov', 'wmv', 'flv', 'webm', 'mkv', 'm4v', '3gp'];
+            const fileExt = file.name.toLowerCase().split('.').pop();
+            
+            if (!allowedTypes.includes(file.type) && !allowedExts.includes(fileExt)) {
+                showMessage('请选择有效的视频文件格式！', 'error');
+                return;
+            }
+            
+            // 验证文件大小 (500MB)
+            if (file.size > 500 * 1024 * 1024) {
+                showMessage('文件太大，最大支持500MB！', 'error');
+                return;
+            }
+            
+            currentFile = file;
+            
+            // 显示文件信息
+            fileName.textContent = `文件: ${file.name}`;
+            fileSize.textContent = `大小: ${formatFileSize(file.size)}`;
+            fileInfo.classList.remove('hidden');
+            
+            // 开始处理
+            processFile(file);
+        }
+        
+        // 处理文件（上传+转换）
+        async function processFile(file) {
+            if (isProcessing) return;
+            
+            isProcessing = true;
+            updateUIState();
+            
+            try {
+                // 步骤1：上传文件
+                showMessage('正在上传文件...', 'info');
+                status.textContent = '上传中...';
+                updateProgress(0);
+                
+                const uploadResult = await uploadFile(file);
+                
+                // 步骤2：开始转换
+                showMessage('正在转换为音频...', 'info');
+                status.textContent = '转换中...';
+                updateProgress(50);
+                
+                const convertResult = await startConversion(uploadResult.filename);
+                
+                // 步骤3：轮询转换进度
+                await pollConversionProgress(uploadResult.filename);
+                
+            } catch (error) {
+                console.error('处理错误:', error);
+                showMessage('处理失败: ' + error.message, 'error');
+                status.textContent = '处理失败';
+                resetBtn.classList.remove('hidden');
+            } finally {
+                isProcessing = false;
+                updateUIState();
+            }
+        }
+        
+        // 上传文件
+        function uploadFile(file) {
+            return new Promise((resolve, reject) => {
+                const formData = new FormData();
+                formData.append('video', file);
+                
+                const xhr = new XMLHttpRequest();
+                
+                xhr.upload.onprogress = function(e) {
+                    if (e.lengthComputable) {
+                        const percent = Math.round((e.loaded / e.total) * 40); // 上传占40%
+                        updateProgress(percent);
+                    }
+                };
+                
+                xhr.onload = function() {
+                    if (xhr.status === 200) {
+                        const response = JSON.parse(xhr.responseText);
+                        resolve(response);
+                    } else {
+                        const error = JSON.parse(xhr.responseText);
+                        reject(new Error(error.error || '上传失败'));
+                    }
+                };
+                
+                xhr.onerror = function() {
+                    reject(new Error('网络错误'));
+                };
+                
+                xhr.open('POST', '/upload');
+                xhr.send(formData);
+            });
+        }
+        
+        // 开始转换
+        function startConversion(filename) {
+            return fetch('/convert', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({ filename: filename })
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.error) {
+                    throw new Error(data.error);
+                }
+                return data;
+            });
+        }
+        
+        // 轮询转换进度
+        function pollConversionProgress(filename) {
+            return new Promise((resolve, reject) => {
+                const pollInterval = setInterval(async () => {
+                    try {
+                        const response = await fetch(`/convert-progress/${filename}`);
+                        const progressData = await response.json();
+                        
+                        if (progressData.status === 'converting') {
+                            // 转换进度：50% + (实际进度 * 50%)
+                            const totalProgress = 50 + Math.round(progressData.percent * 0.5);
+                            updateProgress(totalProgress);
+                            status.textContent = progressData.message || '转换中...';
+                        } else if (progressData.status === 'completed') {
+                            clearInterval(pollInterval);
+                            updateProgress(100);
+                            showMessage('转换完成！', 'success');
+                            status.textContent = '转换完成，可以下载';
+                            
+                            // 显示下载按钮
+                            downloadBtn.classList.remove('hidden');
+                            downloadBtn.onclick = function() {
+                                window.location.href = progressData.downloadUrl;
+                                // 下载后显示重置按钮
+                                setTimeout(() => {
+                                    resetBtn.classList.remove('hidden');
+                                }, 1000);
+                            };
+                            
+                            resolve();
+                        } else if (progressData.status === 'error') {
+                            clearInterval(pollInterval);
+                            throw new Error(progressData.message || '转换失败');
+                        }
+                    } catch (error) {
+                        clearInterval(pollInterval);
+                        reject(error);
+                    }
+                }, 1000); // 每秒查询一次
+                
+                // 设置超时
+                setTimeout(() => {
+                    clearInterval(pollInterval);
+                    reject(new Error('转换超时'));
+                }, 10 * 60 * 1000); // 10分钟超时
+            });
+        }
+        
+        // 更新进度
+        function updateProgress(percent) {
+            progressFill.style.width = percent + '%';
+            progressText.textContent = percent + '%';
+        }
+        
+        // 更新UI状态
+        function updateUIState() {
+            uploadArea.classList.toggle('disabled', isProcessing);
+            if (isProcessing) {
+                uploadArea.style.cursor = 'not-allowed';
+            } else {
+                uploadArea.style.cursor = 'pointer';
+            }
+        }
+        
+        // 重置界面
+        function resetInterface() {
+            currentFile = null;
+            isProcessing = false;
+            
+            if (progressInterval) {
+                clearInterval(progressInterval);
+                progressInterval = null;
+            }
+            
+            fileInfo.classList.add('hidden');
+            downloadBtn.classList.add('hidden');
+            resetBtn.classList.add('hidden');
+            
+            updateProgress(0);
+            status.textContent = '';
+            message.innerHTML = '';
+            fileInput.value = '';
+            
+            updateUIState();
+        }
+        
+        // 显示消息
+        function showMessage(text, type = 'info') {
+            message.innerHTML = `<div class="message ${type}">${text}</div>`;
+            setTimeout(() => {
+                if (!isProcessing) {
+                    message.innerHTML = '';
+                }
+            }, 5000);
+        }
+        
+        // 格式化文件大小
+        function formatFileSize(bytes) {
+            if (bytes === 0) return '0 Bytes';
+            const k = 1024;
+            const sizes = ['Bytes', 'KB', 'MB', 'GB'];
+            const i = Math.floor(Math.log(bytes) / Math.log(k));
+            return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+        }
+        
+        // 初始化
+        document.addEventListener('DOMContentLoaded', function() {
+            initEventListeners();
+            console.log('视频转音频工具初始化完成');
+        });
+        
+        // 防止页面意外刷新
+        window.addEventListener('beforeunload', function(e) {
+            if (isProcessing) {
+                e.preventDefault();
+                e.returnValue = '文件正在处理中，确定要离开吗？';
+            }
+        });
+    </script>
+</body>
+</html>
